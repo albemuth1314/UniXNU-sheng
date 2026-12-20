@@ -113,34 +113,38 @@ jobs:
 
           source = Path("NativeMetal/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm")
           text = source.read_text()
-          old = """    @try {
-        NMV2RenderCommandEncoder *realEnc = (NMV2RenderCommandEncoder *)[cb renderCommandEncoderWithDescriptor:desc];
-        if (!realEnc) return;
-        NSUInteger idx = 0;
-        for (NMV2DeferredRenderCommandEncoder *sub in subs) {
-            if (idx > 0) {
-                [realEnc _resetSubEncoderState];
-            }
-            [sub _replayInto:realEnc];
-            ++idx;
-        }
-        [realEnc endEncoding];
-    } @finally {
-        [cb _endActiveParallelEncoder];
-    }"""
-          new = """    NMV2RenderCommandEncoder *realEnc = (NMV2RenderCommandEncoder *)[cb renderCommandEncoderWithDescriptor:desc];
-    if (realEnc) {
-        NSUInteger idx = 0;
-        for (NMV2DeferredRenderCommandEncoder *sub in subs) {
-            if (idx > 0) {
-                [realEnc _resetSubEncoderState];
-            }
-            [sub _replayInto:realEnc];
-            ++idx;
-        }
-        [realEnc endEncoding];
-    }
-    [cb _endActiveParallelEncoder];"""
+          old = (
+              "    @try {\n"
+              "        NMV2RenderCommandEncoder *realEnc = (NMV2RenderCommandEncoder *)[cb renderCommandEncoderWithDescriptor:desc];\n"
+              "        if (!realEnc) return;\n"
+              "        NSUInteger idx = 0;\n"
+              "        for (NMV2DeferredRenderCommandEncoder *sub in subs) {\n"
+              "            if (idx > 0) {\n"
+              "                [realEnc _resetSubEncoderState];\n"
+              "            }\n"
+              "            [sub _replayInto:realEnc];\n"
+              "            ++idx;\n"
+              "        }\n"
+              "        [realEnc endEncoding];\n"
+              "    } @finally {\n"
+              "        [cb _endActiveParallelEncoder];\n"
+              "    }"
+          )
+          new = (
+              "    NMV2RenderCommandEncoder *realEnc = (NMV2RenderCommandEncoder *)[cb renderCommandEncoderWithDescriptor:desc];\n"
+              "    if (realEnc) {\n"
+              "        NSUInteger idx = 0;\n"
+              "        for (NMV2DeferredRenderCommandEncoder *sub in subs) {\n"
+              "            if (idx > 0) {\n"
+              "                [realEnc _resetSubEncoderState];\n"
+              "            }\n"
+              "            [sub _replayInto:realEnc];\n"
+              "            ++idx;\n"
+              "        }\n"
+              "        [realEnc endEncoding];\n"
+              "    }\n"
+              "    [cb _endActiveParallelEncoder];"
+          )
           if text.count(old) != 1:
               raise SystemExit(f"Expected one cleanup block in {source}, found {text.count(old)}")
           source.write_text(text.replace(old, new, 1))
