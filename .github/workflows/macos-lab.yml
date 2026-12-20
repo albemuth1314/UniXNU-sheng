@@ -106,6 +106,45 @@ jobs:
           repository: UniXNU/NativeMetal
           ref: ${{ steps.refs.outputs.nativemetal_ref }}
           path: NativeMetal
+      - name: Adapt NativeMetal cleanup to disabled Objective-C exceptions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("NativeMetal/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm")
+          text = source.read_text()
+          old = """    @try {
+        NMV2RenderCommandEncoder *realEnc = (NMV2RenderCommandEncoder *)[cb renderCommandEncoderWithDescriptor:desc];
+        if (!realEnc) return;
+        NSUInteger idx = 0;
+        for (NMV2DeferredRenderCommandEncoder *sub in subs) {
+            if (idx > 0) {
+                [realEnc _resetSubEncoderState];
+            }
+            [sub _replayInto:realEnc];
+            ++idx;
+        }
+        [realEnc endEncoding];
+    } @finally {
+        [cb _endActiveParallelEncoder];
+    }"""
+          new = """    NMV2RenderCommandEncoder *realEnc = (NMV2RenderCommandEncoder *)[cb renderCommandEncoderWithDescriptor:desc];
+    if (realEnc) {
+        NSUInteger idx = 0;
+        for (NMV2DeferredRenderCommandEncoder *sub in subs) {
+            if (idx > 0) {
+                [realEnc _resetSubEncoderState];
+            }
+            [sub _replayInto:realEnc];
+            ++idx;
+        }
+        [realEnc endEncoding];
+    }
+    [cb _endActiveParallelEncoder];"""
+          if text.count(old) != 1:
+              raise SystemExit(f"Expected one cleanup block in {source}, found {text.count(old)}")
+          source.write_text(text.replace(old, new, 1))
+          PY
       - name: Check out firmware sources
         uses: actions/checkout@v4
         with:
