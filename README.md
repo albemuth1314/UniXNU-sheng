@@ -63,7 +63,7 @@ CoreAudio HAL), `AppleKeyStoreState`, `SoftwareAES`, `VerifiedRoot`, and `Sm8550
 ## Building and Packaging
 
 > [!WARNING]
-> **Default Account & Password**: When `UNIXNU_LAB_PASSWORD` is not set in GitHub Secrets, CI creates the local administrator account `unixnu` with the public default password **`password`**, skips Setup Assistant (OOBE), and enables auto-login. **Change this password immediately after your first login.**
+> **Default Account & Password**: The `package.yml` workflow can create the local administrator account `unixnu` with the public default password **`password`** when `UNIXNU_LAB_PASSWORD` is absent. The `macos-lab.yml` full-install workflow requires a non-empty `UNIXNU_LAB_PASSWORD`. Both skip Setup Assistant and enable auto-login. **Change this password immediately after your first login.**
 
 Forking and running `.github/workflows/package.yml` works **with zero required secrets**:
 
@@ -106,10 +106,22 @@ Key options:
 Outputs are written under `<UniXNU>/out/sheng/<os_profile>/<config>/`:
 `boot/boot.img`, `boot/boot-<ram>gb.img`, `payload/payload.img`, `kernel/kernel.macho`, and `package.manifest.json`.
 
+### macOS lab artifact
+
+The `sheng macOS lab` workflow includes the installation Data seed in its payload. It encrypts the complete artifact bundle with `UNIXNU_LAB_PASSWORD` before uploading it, so a public fork does not publish the login password in a downloadable image. Download the `sheng-macos-27-16k` artifact and decrypt its `.tar.enc` file with OpenSSL 3:
+
+```sh
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
+  -in sheng-macos-27-16k.tar.enc -out sheng-macos-27-16k.tar
+tar -xf sheng-macos-27-16k.tar
+```
+
+OpenSSL prompts for the same password configured as `UNIXNU_LAB_PASSWORD`. The extracted archive contains the boot images, payload, install seed, manifest, and compressed userdata root image.
+
 ## Flashing
 
 1. Prepare the tablet partitions following the [dual-system partition guide](https://unixnu.com/porting/dual-system-partition).
-2. From the completed GitHub Actions run, download the `images-<os>-<page_size>` artifact (or use the local outputs above) and choose the image matching your RAM SKU:
+2. From the completed GitHub Actions run, download its artifact. For `sheng macOS lab`, decrypt `sheng-macos-27-16k.tar.enc` as described above first. Then choose the boot image matching your RAM SKU:
    - `boot-8gb.img` (8 GiB RAM)
    - `boot-12gb.img` (12 GiB RAM)
    - `boot-16gb.img` (16 GiB RAM)
