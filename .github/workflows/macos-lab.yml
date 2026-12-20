@@ -145,7 +145,6 @@ jobs:
             UniXNU/out/feeds
             NativeMetal/target
             ${{ steps.refs.outputs.work_dir }}/tree/build/native-metal
-            ${{ steps.refs.outputs.work_dir }}/runtime/data.dbr
             device/drivers/Ath12kWifi/deps
             device/.cache/firmware
 
@@ -257,23 +256,32 @@ jobs:
           subprocess.run(['./unixnu', 'build', 'userdata', '--os', 'macos-27', *objects], check=True)
           PY
 
-      - name: Stage device artifacts
+      - name: Stage and encrypt device artifacts
         env:
           BUILD_ROOT_STORAGE: ${{ inputs.root_storage }}
+          PAGE_SIZE: ${{ inputs.page_size }}
           WORK_DIR: ${{ steps.refs.outputs.work_dir }}
         run: |
-          mkdir -p artifacts
-          cp "$WORK_DIR"/boot/boot*.img "$WORK_DIR/payload/payload.img" "$WORK_DIR/kernel/kernel.macho" "$WORK_DIR/package.manifest.json" artifacts/
-          [ -f "$WORK_DIR/runtime/data.dbr" ] && cp "$WORK_DIR/runtime/data.dbr" artifacts/
+          mkdir -p artifacts/plain
+          cp "$WORK_DIR"/boot/boot*.img "$WORK_DIR/payload/payload.img" "$WORK_DIR/kernel/kernel.macho" "$WORK_DIR/package.manifest.json" artifacts/plain/
+          [ -f "$WORK_DIR/runtime/data.dbr" ] && cp "$WORK_DIR/runtime/data.dbr" artifacts/plain/
           if [ "$BUILD_ROOT_STORAGE" = true ] && [ -f "$WORK_DIR/userdata/userdata-root.img" ]; then
-            cp "$WORK_DIR/userdata/userdata-root.json" artifacts/
-            zstd -T0 -3 --sparse "$WORK_DIR/userdata/userdata-root.img" -o artifacts/userdata-root.img.zst
+            cp "$WORK_DIR/userdata/userdata-root.json" artifacts/plain/
+            zstd -T0 -3 --sparse "$WORK_DIR/userdata/userdata-root.img" -o artifacts/plain/userdata-root.img.zst
           fi
+          tar -C artifacts/plain -cf "$RUNNER_TEMP/sheng-artifacts.tar" .
+          OPENSSL_BIN="$(brew --prefix openssl@3)/bin/openssl"
+          "$OPENSSL_BIN" enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -md sha256 \
+            -pass env:UNIXNU_LAB_PASSWORD \
+            -in "$RUNNER_TEMP/sheng-artifacts.tar" \
+            -out "artifacts/sheng-macos-27-${PAGE_SIZE}.tar.enc"
+          rm -f "$RUNNER_TEMP/sheng-artifacts.tar"
+          rm -rf artifacts/plain
 
       - uses: actions/upload-artifact@v4
         with:
           name: sheng-macos-27-${{ inputs.page_size }}
-          path: artifacts/
+          path: artifacts/*.tar.enc
           compression-level: 0
           retention-days: 1
 
@@ -297,7 +305,6 @@ jobs:
             UniXNU/out/feeds
             NativeMetal/target
             ${{ steps.refs.outputs.work_dir }}/tree/build/native-metal
-            ${{ steps.refs.outputs.work_dir }}/runtime/data.dbr
             device/drivers/Ath12kWifi/deps
             device/.cache/firmware
 
