@@ -145,9 +145,13 @@ jobs:
               "    }\n"
               "    [cb _endActiveParallelEncoder];"
           )
-          if text.count(old) != 1:
-              raise SystemExit(f"Expected one cleanup block in {source}, found {text.count(old)}")
-          source.write_text(text.replace(old, new, 1))
+          matches = text.count(old)
+          if matches == 1:
+              source.write_text(text.replace(old, new, 1))
+          elif matches == 0 and "@try" not in text and "_endActiveParallelEncoder" in text:
+              print(f"{source} already has exception-free cleanup; no adaptation needed")
+          else:
+              raise SystemExit(f"Expected one cleanup block in {source}, found {matches}")
           PY
       - name: Check out firmware sources
         uses: actions/checkout@v4
