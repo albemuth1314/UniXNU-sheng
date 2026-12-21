@@ -140,6 +140,7 @@ int boot_reset_probe(char *text, unsigned cap) {
 // Retain the validated early mappings. No allocation or VM map changes in the
 // final platform callback after driver shutdown.
 static struct reset_maps guard;
+static int guard_released;
 static int prepare_normal_boot(void) {
   uint8_t current, next, after;
   if (!guard.chn || guard.f.owner != guard.a.ee ||
@@ -154,9 +155,26 @@ static int prepare_normal_boot(void) {
 }
 static void restore_boot_guard(void) {
   uint8_t current, before, after;
-  if (!br_read8(guard.obs, &guard.a, guard.f.apid, BR_REBOOT_CELL, &current) &&
+  if (!guard_released && !br_read8(guard.obs, &guard.a, guard.f.apid, BR_REBOOT_CELL, &current) &&
       !(current & BR_REBOOT_MASK))
     (void)br_set_bootloader(guard.obs, guard.chn, &guard.a, guard.f.apid, &before, &after);
+}
+
+// Once the system has reached steady state, remove the recovery marker. This
+// makes a later hard power loss boot the normal slot instead of inheriting a
+// stale Fastboot request. Fault and diagnostic paths retain the marker until
+// steady state is reached.
+int boot_reset_release_bootloader(void) {
+  uint8_t current, next, after;
+  if (guard_released || !guard.chn ||
+      br_read8(guard.obs, &guard.a, guard.f.apid, BR_REBOOT_CELL, &current) ||
+      !br_normal_value(current, &next)) return 0;
+  if (br_write8(guard.chn, guard.f.apid, BR_REBOOT_CELL, next) ||
+      br_read8(guard.obs, &guard.a, guard.f.apid, BR_REBOOT_CELL, &after) || after != next)
+    return -1;
+  guard_released = 1;
+  IOLog("[power] steady-state boot reason released\n");
+  return 1;
 }
 #endif
 

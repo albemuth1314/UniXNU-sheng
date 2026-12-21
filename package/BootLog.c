@@ -532,6 +532,7 @@ extern volatile uint32_t native_adreno_view_diag[6] __attribute__((weak_import))
 extern int boot_reset_probe(char *, unsigned) __attribute__((weak_import));
 extern int boot_reset_bootloader(char *, unsigned) __attribute__((weak_import));
 extern int boot_reset_mark_bootloader(char *, unsigned) __attribute__((weak_import));
+extern int boot_reset_release_bootloader(void) __attribute__((weak_import));
 extern int reboot_kernel(int howto, char *message);
 // The orderly reboot of autoreset-clean (below): RB_AUTOBOOT, not RB_QUICK, so every process gets SIGTERM before the restart.
 static void clean_reboot(void *arg, wait_result_t result) {
@@ -3291,6 +3292,9 @@ static void writer(void *arg, wait_result_t result) {
     if (!ok) {boot_log_errors = ++errors;} else errors = 0;
     if (errors >= LogMaxErrors) {boot_log_state = 3; return;}
     if (h.gpt_last != h.gpt_open) {boot_log_state = 4; return;}
+    if (now > LogSteadyUptimeS && !autoreset && !boot_log_panicked && ok && !errors && diag != 1 &&
+        &boot_reset_release_bootloader)
+      (void)boot_reset_release_bootloader();
     if (autoreset && now >= autoreset && !reset_tried && !ok) ++reset_held;
     snprintf(boot_log_autoreset_text, sizeof boot_log_autoreset_text, boot_log_dc_fmt_80,
              autoreset, reset_ok, reset_tried, reset_tried_at, reset_held, diag_at, now);
