@@ -5,6 +5,13 @@
 
 enum { BootPowerOff = 0x84000008u, BootPowerReset = 0x84000009u };
 
+/* Leave the recovery reason armed for panics and unattended test runs. */
+static inline int boot_power_normal(unsigned type, int off, int reset, unsigned timed) {
+  if (timed) return 0;
+  return ((type == kPEHaltCPU || type == kPEUPSDelayHaltCPU) && off) ||
+         (type == kPERestartCPU && reset);
+}
+
 /* Notifications must not issue a firmware transition. The platform calls this
  * only after XNU has synchronized filesystems and completed driver shutdown. */
 static int boot_power_dispatch(unsigned type, int off_available, int reset_available,

@@ -72,6 +72,13 @@ static inline int br_write8(volatile uint32_t *chn, int apid, uint8_t byte_addr,
   ch[BR_CMD / 4] = br_cmd(BR_OP_EXT_WRITEL, byte_addr, 0);
   return br_wait(ch);
 }
+// Only release our bootloader request. Preserve unrelated reasons and bit 0.
+static inline int br_normal_value(uint8_t current, uint8_t *next) {
+  if ((current & BR_REBOOT_MASK) != (BR_REBOOT_BOOTLOADER << BR_REBOOT_SHIFT)) return 0;
+  *next = (uint8_t)(current & ~BR_REBOOT_MASK);
+  return 1;
+}
+
 // Sets the reboot-reason cell to "bootloader", leaving bit 0, and reads it back. 0 = written and verified.
 static inline int br_set_bootloader(volatile uint32_t *obs, volatile uint32_t *chn, const struct br_arbiter *a, int apid, uint8_t *before,
                                     uint8_t *after) {

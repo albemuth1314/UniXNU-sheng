@@ -41,6 +41,9 @@ static uint64_t psci(uint64_t fid, uint64_t a1) {
 
 #if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
 static int platform_off_available, platform_reset_available;
+static unsigned platform_timed;
+static int prepare_normal_boot(void);
+static void restore_boot_guard(void);
 static int platform_power_invoke(uint32_t fid) {
   const int64_t status = (int64_t)psci(fid, 0);
   // A completed PSCI transition never returns to this kernel.
@@ -50,8 +53,13 @@ static int platform_power_invoke(uint32_t fid) {
 static int platform_halt_restart(unsigned type) {
   IOLog("[power] platform request %u off=%d reset=%d\n", type,
         platform_off_available, platform_reset_available);
-  return boot_power_dispatch(type, platform_off_available, platform_reset_available,
-                             platform_power_invoke);
+  int released = boot_power_normal(type, platform_off_available, platform_reset_available, platform_timed)
+                 && prepare_normal_boot();
+  int result = boot_power_dispatch(type, platform_off_available, platform_reset_available,
+                                   platform_power_invoke);
+  // PSCI returned unexpectedly. Keep Fastboot available for the watchdog.
+  if (released) restore_boot_guard();
+  return result;
 }
 void boot_reset_install_platform(void) {
   platform_off_available = (int32_t)psci(PsciFeatures, BootPowerOff) >= 0;
@@ -128,8 +136,31 @@ int boot_reset_probe(char *text, unsigned cap) {
   return writable ? 0 : 1;
 }
 
-// Writes "bootloader" into the reboot-reason cell and verifies it, without restarting. Done once early in an unattended run, it sends every
-// later restart to fastboot: the timed one below, a watchdog bite, or a long press of the power key.
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+// Retain the validated early mappings. No allocation or VM map changes in the
+// final platform callback after driver shutdown.
+static struct reset_maps guard;
+static int prepare_normal_boot(void) {
+  uint8_t current, next, after;
+  if (!guard.chn || guard.f.owner != guard.a.ee ||
+      br_read8(guard.obs, &guard.a, guard.f.apid, BR_REBOOT_CELL, &current) ||
+      !br_normal_value(current, &next)) return 0;
+  if (br_write8(guard.chn, guard.f.apid, BR_REBOOT_CELL, next)) return 0;
+  if (br_read8(guard.obs, &guard.a, guard.f.apid, BR_REBOOT_CELL, &after) || after != next)
+    IOLog("[power] normal boot reason not verified\n");
+  else
+    IOLog("[power] normal boot reason verified\n");
+  return 1;
+}
+static void restore_boot_guard(void) {
+  uint8_t current, before, after;
+  if (!br_read8(guard.obs, &guard.a, guard.f.apid, BR_REBOOT_CELL, &current) &&
+      !(current & BR_REBOOT_MASK))
+    (void)br_set_bootloader(guard.obs, guard.chn, &guard.a, guard.f.apid, &before, &after);
+}
+#endif
+
+// Arm Fastboot for faults. Only an orderly desktop power transition releases it.
 int boot_reset_mark_bootloader(char *text, unsigned cap) {
   struct reset_maps m;
   uint8_t before = 0xff, after = 0xff;
@@ -138,6 +169,15 @@ int boot_reset_mark_bootloader(char *text, unsigned cap) {
   if (m.f.owner != m.a.ee) {snprintf(text, cap, "mark refused: apid %d is owned by EE %d", m.f.apid, m.f.owner); unmap_all(&m); return 5;}
   rc = br_set_bootloader(m.obs, m.chn, &m.a, m.f.apid, &before, &after);
   snprintf(text, cap, "mark: cell %02x -> %02x rc=%d", before, after, rc);
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+  if (!rc && !guard.chn) {
+    PE_parse_boot_argn("autoreset", &platform_timed, sizeof platform_timed);
+    if (!platform_timed) {
+      guard = m;
+      return 0;
+    }
+  }
+#endif
   unmap_all(&m);
   return rc ? 10 + rc : 0;
 }
