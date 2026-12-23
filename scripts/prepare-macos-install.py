@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import uuid
 from pathlib import Path
 import subprocess
 import sys
@@ -39,10 +40,19 @@ def main():
         password = os.environ.get('UNIXNU_LAB_PASSWORD', '')
         if not password or '\0' in password:
             raise SystemExit('Set UNIXNU_LAB_PASSWORD to create the macOS administrator account')
-        subprocess.run(['sudo', sys.executable, str(ROOT / 'scripts/make-macos-data-seed.py'),
+        data_uuid = os.environ.get('UNIXNU_DATA_VOLUME_UUID', '').strip()
+        if data_uuid:
+            try:
+                data_uuid = str(uuid.UUID(data_uuid)).upper()
+            except ValueError as error:
+                raise SystemExit(f'UNIXNU_DATA_VOLUME_UUID is not a valid UUID: {data_uuid}') from error
+        seed_command = ['sudo', sys.executable, str(ROOT / 'scripts/make-macos-data-seed.py'),
                         str(source.disk_image('OS')), str(seed), '--gib',
                         str(ctx.board['payload']['runtime']['data_gib']), '--skip-setup',
-                        '--user-stdin', '--auto-login'],
+                        '--user-stdin', '--auto-login']
+        if data_uuid:
+            seed_command += ['--volume-uuid', data_uuid]
+        subprocess.run(seed_command,
                        input=json.dumps({'name': 'unixnu', 'password': password}).encode(), check=True)
         subprocess.run(['sudo', 'chown', str(os.getuid()), str(seed)], check=True)
     policies = ctx.work / 'policies'

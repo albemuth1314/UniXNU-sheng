@@ -43,6 +43,7 @@ Fork [UniXNU/UniXNU-sheng](https://github.com/UniXNU/UniXNU-sheng). Always run C
 - **Username / Password**: Default admin is `unixnu` (auto-login, OOBE skipped). Set GitHub Secret `UNIXNU_LAB_PASSWORD` (defaults to `password`; change after login). Local builds accept `--user NAME:PASSWORD` in `make-macos-data-seed.py`.
 - **Seed (optional)**: Input `unique_chip_id` or Secret `UNIXNU_UNIQUE_CHIP_ID` (8 hex digits, default `00000001`). `aks-data-identity=2` generates a unique AKS ID per device; a custom seed also sets unique Wi-Fi/BT MACs.
 - **Data Size (`data_size_gib`)**: Default `210` GiB (`215` GiB on iPadOS 27). Set `data_size_gib` for dual-boot or partitions under 210 GiB (used when `init_data=true`).
+- **Existing Data**: For an existing installation, set the macOS lab `data_volume_uuid` input to the current Data UUID. This keeps a newly generated seed matched to the existing Data volume. Do not flash `userdata` or use a Data reset argument.
 
 ### 3. Optional Proprietary Files
 

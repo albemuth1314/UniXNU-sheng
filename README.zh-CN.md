@@ -43,6 +43,7 @@ Fork [UniXNU/UniXNU-sheng](https://github.com/UniXNU/UniXNU-sheng)。务必从�
 - **用户名 / 密码**：默认管理员 `unixnu` (自动登录、跳过 OOBE)。在仓库 Secret 添加 `UNIXNU_LAB_PASSWORD` (未设置则默认 `password`，首次登录后请修改)。本地构建可用 `make-macos-data-seed.py --user NAME:PASSWORD`。
 - **Seed (可选)**：输入 `unique_chip_id` 或 Secret `UNIXNU_UNIQUE_CHIP_ID` (8 位十六进制，默认 `00000001`)。`aks-data-identity=2` 首次启动自动生成独立 AKS 身份；自定义 Seed 同时分配独立 Wi-Fi/蓝牙 MAC。
 - **Data 大小 (`data_size_gib`)**：默认 `210` GiB (iPadOS 27 为 `215` GiB)。双系统或分区小于 210 GiB 时按需填写 (仅 `init_data=true` 时生效)。
+- **已有 Data**：已有安装请在 macOS lab 工作流中把 `data_volume_uuid` 填为当前 Data UUID，让新生成的 seed 继续匹配现有 Data。不要刷入 `userdata`，也不要使用 Data 重置参数。
 
 ### 3. 可选专有文件 (指纹 / Apple Music)
 

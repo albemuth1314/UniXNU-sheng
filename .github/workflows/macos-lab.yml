@@ -21,6 +21,10 @@ on:
         description: Build the userdata root image
         type: boolean
         default: true
+      data_volume_uuid:
+        description: Existing macOS Data volume UUID to preserve when creating a seed
+        type: string
+        default: ""
       export_build_inputs:
         description: Export cached XNU objects and the SDK for a local build
         type: boolean
@@ -55,6 +59,7 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
       UNIXNU_LAB_PASSWORD: ${{ secrets.UNIXNU_LAB_PASSWORD }}
+      UNIXNU_DATA_VOLUME_UUID: ${{ inputs.data_volume_uuid }}
     steps:
       - name: Resolve refs and build target
         id: refs
